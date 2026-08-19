@@ -1,6 +1,5 @@
-package net.johnseagull.figManager;
+package johnseagull.figManager;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**

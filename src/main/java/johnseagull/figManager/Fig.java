@@ -1,4 +1,4 @@
-package net.johnseagull.figManager;
+package johnseagull.figManager;
 
 
 
@@ -21,6 +21,8 @@ public class Fig {
     public boolean rendered = false;
     public String id = "";
     public String dataType = "";
+    boolean hidden = false;
+
     //can be used to quickly store custom data so i dont have to rewrite the classes
     public Map<String, Object> customData = new HashMap<>();
 

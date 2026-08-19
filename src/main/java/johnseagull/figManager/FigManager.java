@@ -1,4 +1,4 @@
-package net.johnseagull.figManager;
+package johnseagull.figManager;
 
 
 import com.google.gson.Gson;
@@ -8,8 +8,6 @@ import com.google.gson.reflect.TypeToken;
 import java.io.File;
 import java.io.FileWriter;
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.*;
 import org.slf4j.Logger;
@@ -28,18 +26,20 @@ public class FigManager {
     public static  Class<?> FIGCLASS;
     public static  String name = "";
     public static  String version = "";
- 
-    public static  boolean exExists = false;
     public static  String exName = "";
+    public static String path = "";
+    public static boolean moreLogs = false;
     /**
      * Saves the current configuration for the given project
      * @param projectName
      */
     public static void save(String projectName) {
-        File file = new File("config/" + projectName + "/figs.json");
+        File file = new File(path +"config/" + projectName + "/figs.json");
         try {
             file.getParentFile().mkdirs();
             String json = toString(FIGS);
+
+            if (moreLogs) LOGGER.info(json);
             try (FileWriter writer = new FileWriter(file)) {
                 writer.write(json);
             }
@@ -47,7 +47,7 @@ public class FigManager {
         } catch (Exception e) {
             
             LOGGER.error("Failed to save figs :(");
-            LOGGER.error(e.getMessage());
+            if (moreLogs) LOGGER.error(e.getMessage());
         }
     }
     public static void genInfo() {
@@ -56,10 +56,10 @@ public class FigManager {
             defaults = FIGCLASS.getDeclaredConstructor().newInstance();
         } catch (Exception e) {
             LOGGER.error("uhuh... smth bad happen :(");
-            LOGGER.error(e.getMessage());
+            if (moreLogs) LOGGER.error(e.getMessage());
             return;
         }
-        File file = new File("config/" + name + "/info.txt");
+        File file = new File(path +"config/" + name + "/info.txt");
         StringBuilder temp = new StringBuilder();
         temp.append(name+" version: "+version+"\n\n");
         temp.append("CONFIGURATION GUIDE");
@@ -71,35 +71,28 @@ public class FigManager {
                 if (Modifier.isStatic(field.getModifiers())) continue;
 
                 Object f = field.get(defaults);
+                if (f instanceof Fig t) {
+                    temp.append(field.getName()).append("\n");
+                    temp.append(t.name).append(" - ").append(t.dataType).append("\n");
+                    temp.append(t.description).append("\n");
+                }
                 if (f instanceof Fig.IntFig t) {
-                    temp.append(field.getName()+"\n");
-                    temp.append(t.name+" - Integer\n");
-                    temp.append(t.description+"\n");
-                    temp.append("Default value: "+t.value+"\n");
-                    temp.append("Range: "+t.min+" to "+t.max+"\n");
+                    temp.append("Default value: ").append(t.value).append("\n");
+                    temp.append("Range: ").append(t.min).append(" to ").append(t.max).append("\n");
                     temp.append("\n");
                 }
                 if (f instanceof Fig.FloatFig t) {
-                    temp.append(field.getName()+"\n");
-                    temp.append(t.name+" - Float\n");
-                    temp.append(t.description+"\n");
-                    temp.append("Default value: "+t.value+"\n");
-                    temp.append("Range: "+t.min+" to "+t.max+"\n");
+                    temp.append("Default value: ").append(t.value).append("\n");
+                    temp.append("Range: ").append(t.min).append(" to ").append(t.max).append("\n");
                     temp.append("\n");
                 }
                 if (f instanceof Fig.StringFig t) {
-                    temp.append(field.getName()+"\n");
-                    temp.append(t.name+" - String\n");
-                    temp.append(t.description+"\n");
-                    temp.append("Default value: "+t.value+"\n");
-                    temp.append("Max length: "+t.max+"\n");
+                    temp.append("Default value: ").append(t.value).append("\n");
+                    temp.append("Max length: ").append(t.max).append("\n");
                     temp.append("\n");
                 }
                 if (f instanceof Fig.BooleanFig t) {
-                    temp.append(field.getName()+"\n");
-                    temp.append(t.name+" - Boolean\n");
-                    temp.append(t.description+"\n");
-                    temp.append("Default value: "+t.value+"\n");
+                    temp.append("Default value: ").append(t.value).append("\n");
                     temp.append("\n");
                 }
 
@@ -112,7 +105,7 @@ public class FigManager {
                 writer.write(temp.toString());
             }
         } catch (Exception e) {
-            LOGGER.error(e.getMessage());
+            if (moreLogs) LOGGER.error(e.getMessage());
         }
     }
     /**
@@ -120,20 +113,21 @@ public class FigManager {
      * @param projectName
      */
     public static void load(String projectName) {
-        File file = new File("config/" + projectName + "/figs.json");
+        File file = new File(path + "config/" + projectName + "/figs.json");
         try {
             if (!file.exists()) {
                 save(projectName);
                 return;
             }
             String json = new String(readAllBytes(file.toPath()));
+            if (moreLogs) LOGGER.info(json);
             Object temp = fromString(json, FIGCLASS);
             assert temp != null;
             FIGS = temp;
             LOGGER.info("Figs loaded successfully!");
         } catch (Exception e) {
             LOGGER.error("Failed to load figs :(");
-            LOGGER.error(e.getMessage());
+            if (moreLogs) LOGGER.error(e.getMessage());
         }
     }
 
@@ -159,6 +153,21 @@ public class FigManager {
      * @param projectVersion version of the mod, shown in the config screen
      * @param figs instance of class type {@code Figs}, used to store data while running
      * */
+    public void init(String projectName,String projectVersion, Object figs, String p, Boolean b) {
+        if (!p.equals("")) {
+            LOGGER.info("Extra path provided, using that as teh directory...");
+            path = p;
+        }
+        moreLogs = b;
+        init(projectName, projectVersion, figs);
+    }
+
+    /**
+     * Old initialization method to keep support for older projects.
+     * @param projectName name of project
+     * @param projectVersion version
+     * @param figs Figs instance
+     */
     public void init(String projectName,String projectVersion, Object figs) {
 
         LOGGER.info("Initializing FigManager for project: " + projectName + " v"+ projectVersion);
@@ -166,37 +175,29 @@ public class FigManager {
         version = projectVersion;
         FIGS = figs;
         FIGCLASS = figs.getClass();
+
         rebuildIDs();
-        try {
-            Method ex = this.getClass().getMethod("extension");
-            if (!ex.getDeclaringClass().equals(FigManager.class)) {
-                exExists =true;
-                LOGGER.info("Found extension method. Attempting to load...");
-            }
-        } catch (NoSuchMethodException ignored) {}
-        if (exExists) {
-            extension();
-            if(exName.equals("")) {
-                LOGGER.info("Extension loaded successfully!");
-            } else  {
-                LOGGER.info("Extension \""+exName+"\" loaded successfully!");
-            }
+        extension();
+        if(!exName.equals("")) {
+            LOGGER.info("Extension \""+exName+"\" loaded successfully!");
+        } else {
+            LOGGER.info("Found no extension data, proceeding with base program.");
         }
-        File infoFile = new File("config/" + projectName + "/info.txt");
+        File infoFile = new File(path +"config/" + projectName + "/info.txt");
         if (!infoFile.exists()) {
             genInfo();
         }
         load(name);
-
         List<Object> temp = validate(FIGS);
         FIGS = temp.get(0);
         for (String e : (List<String>)temp.get(2)) {
             LOGGER.error(e);
         }
-
-
         LOGGER.info("Initialized for "+projectName);
     }
+    /**
+     * Entrypoint for loading various expansion layers on top of the base Fig Manager.
+     */
     public void extension() {
 
     }
@@ -206,6 +207,7 @@ public class FigManager {
      * @return String of converted JSON
      */
     public static String toString(Object instance) {
+
         Map<String, Object> data = new LinkedHashMap<>();
         for (Field field : instance.getClass().getDeclaredFields()) {
             try {
@@ -306,6 +308,7 @@ public class FigManager {
         List<Object> e = new ArrayList<Object>();
         int invalid = 0;
         for (Field field : fields) {
+            field.setAccessible(true);
             if (Modifier.isStatic(field.getModifiers())) continue;
             try {
                 Object value = field.get(figs);
