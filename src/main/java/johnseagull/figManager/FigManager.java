@@ -1,29 +1,25 @@
 package johnseagull.figManager;
 
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.reflect.TypeToken;
+import com.google.gson.*;
 
 import java.io.File;
 import java.io.FileWriter;
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.Arrays;
 
 import static java.nio.file.Files.readAllBytes;
+
+import johnseagull.figManager.Fig.*;
 
 /**
  * Main server-side manager for interpreting incoming config packets, saving/loading, conversion, and validation.
  */
 public class FigManager {
 
-    public static final Logger LOGGER = LoggerFactory.getLogger("JohnSeagull FigManager");
-    public static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    public static  Object FIGS;
-    public static  Class<?> FIGCLASS;
+    public static LogProvider LOGGER = new LogProvider("FigManager");
+    public static  Figs FIGS;
+    public static  Class FIGCLASS;
     public static  String name = "";
     public static  String version = "";
     public static  String exName = "";
@@ -37,26 +33,23 @@ public class FigManager {
         File file = new File(path +"config/" + projectName + "/figs.json");
         try {
             file.getParentFile().mkdirs();
-            String json = toString(FIGS);
-
-            if (moreLogs) LOGGER.info(json);
+            String json = toJson(FIGS).toString();
             try (FileWriter writer = new FileWriter(file)) {
                 writer.write(json);
             }
-            LOGGER.info("Figs saved successfully.");
+            LOGGER.info("Figs saved");
         } catch (Exception e) {
-            
             LOGGER.error("Failed to save figs :(");
-            if (moreLogs) LOGGER.error(e.getMessage());
+            LOGGER.error(e.getMessage());
         }
     }
     public static void genInfo() {
-        Object defaults;
+        Figs defaults;
         try {
-            defaults = FIGCLASS.getDeclaredConstructor().newInstance();
+            defaults =((Figs) FIGCLASS.getDeclaredConstructor().newInstance());
         } catch (Exception e) {
             LOGGER.error("uhuh... smth bad happen :(");
-            if (moreLogs) LOGGER.error(e.getMessage());
+            LOGGER.error(e.getMessage());
             return;
         }
         File file = new File(path +"config/" + name + "/info.txt");
@@ -64,53 +57,32 @@ public class FigManager {
         temp.append(name+" version: "+version+"\n\n");
         temp.append("CONFIGURATION GUIDE");
         temp.append("\n");
-        temp.append("This text file is a reference for editing the mod's configuration outside the game.\nThis is NOT the configuration file, use config/"+name+"/figs.json instead.");
+        temp.append("This text file is a reference for editing the configuration.\nThis is NOT the configuration file, use config/"+name+"/figs.json instead.");
         temp.append("\n\n");
         for (Field field : defaults.getClass().getFields()) {
             try {
-                if (Modifier.isStatic(field.getModifiers())) continue;
+                Fig f = (Fig) field.get(defaults);
+                temp.append("\n");
+                temp.append(f.helpEntry);
+                temp.append("\n");
+            } catch (IllegalAccessException e) {
+                throw new RuntimeException("Failed to access field: " + field.getName(), e);
+            }
 
-                Object f = field.get(defaults);
-                if (f instanceof Fig t) {
-                    temp.append(field.getName()).append("\n");
-                    temp.append(t.name).append(" - ").append(t.dataType).append("\n");
-                    temp.append(t.description).append("\n");
-                }
-                if (f instanceof Fig.IntFig t) {
-                    temp.append("Default value: ").append(t.value).append("\n");
-                    temp.append("Range: ").append(t.min).append(" to ").append(t.max).append("\n");
-                    temp.append("\n");
-                }
-                if (f instanceof Fig.FloatFig t) {
-                    temp.append("Default value: ").append(t.value).append("\n");
-                    temp.append("Range: ").append(t.min).append(" to ").append(t.max).append("\n");
-                    temp.append("\n");
-                }
-                if (f instanceof Fig.StringFig t) {
-                    temp.append("Default value: ").append(t.value).append("\n");
-                    temp.append("Max length: ").append(t.max).append("\n");
-                    temp.append("\n");
-                }
-                if (f instanceof Fig.BooleanFig t) {
-                    temp.append("Default value: ").append(t.value).append("\n");
-                    temp.append("\n");
-                }
-
-
-            } catch (Exception ignored) {}
         }
+
         try {
             file.getParentFile().mkdirs();
             try (FileWriter writer = new FileWriter(file)) {
                 writer.write(temp.toString());
             }
         } catch (Exception e) {
-            if (moreLogs) LOGGER.error(e.getMessage());
+            LOGGER.error(e.getMessage());
         }
     }
     /**
      * Loads the configuration for the given project
-     * @param projectName
+     * @param projectName project name for file path
      */
     public static void load(String projectName) {
         File file = new File(path + "config/" + projectName + "/figs.json");
@@ -120,14 +92,14 @@ public class FigManager {
                 return;
             }
             String json = new String(readAllBytes(file.toPath()));
-            if (moreLogs) LOGGER.info(json);
-            Object temp = fromString(json, FIGCLASS);
+            LOGGER.debug(json);
+            Figs temp = fromJson((JsonObject) JsonParser.parseString(json), FIGCLASS);
             assert temp != null;
             FIGS = temp;
-            LOGGER.info("Figs loaded successfully!");
+            LOGGER.info("Figs loaded");
         } catch (Exception e) {
             LOGGER.error("Failed to load figs :(");
-            if (moreLogs) LOGGER.error(e.getMessage());
+            LOGGER.error(e.getMessage());
         }
     }
 
@@ -140,35 +112,39 @@ public class FigManager {
                     f.id = field.getName();
                 }
             } catch (IllegalAccessException e) {
-                e.printStackTrace();
+                LOGGER.error(e.getMessage());
 
             }
 
         }
 
     }
+
+
+
     /**
-     * Initializes an instance of FigManager for any mod
-     * @param projectName name of the mod that is being loaded; will be used for config directory and config screen
-     * @param projectVersion version of the mod, shown in the config screen
-     * @param figs instance of class type {@code Figs}, used to store data while running
-     * */
-    public void init(String projectName,String projectVersion, Object figs, String p, Boolean b) {
-        if (!p.equals("")) {
-            LOGGER.info("Extra path provided, using that as teh directory...");
-            path = p;
-        }
-        moreLogs = b;
-        init(projectName, projectVersion, figs);
+     * Sets a custom LogProvider
+     * @param logger a LogProvider instance with complete methods
+     */
+    public void setLogger(LogProvider logger) {
+        LOGGER = logger;
     }
 
     /**
-     * Old initialization method to keep support for older projects.
+     * Sets a custom path
+     * @param p path for config/ to go in
+     */
+    public void setPath(String p) {
+        path = p;
+    }
+
+    /**
+     * Initializes a FigManager instance by loading Figs and running validation checks.
      * @param projectName name of project
      * @param projectVersion version
      * @param figs Figs instance
      */
-    public void init(String projectName,String projectVersion, Object figs) {
+    public void init(String projectName,String projectVersion, Figs figs) {
 
         LOGGER.info("Initializing FigManager for project: " + projectName + " v"+ projectVersion);
         name = projectName;
@@ -178,22 +154,24 @@ public class FigManager {
 
         rebuildIDs();
         extension();
-        if(!exName.equals("")) {
+        if(!exName.isEmpty()) {
             LOGGER.info("Extension \""+exName+"\" loaded successfully!");
         } else {
-            LOGGER.info("Found no extension data, proceeding with base program.");
+            LOGGER.debug("Found no extension data, proceeding with base program.");
         }
         File infoFile = new File(path +"config/" + projectName + "/info.txt");
         if (!infoFile.exists()) {
             genInfo();
         }
         load(name);
-        List<Object> temp = validate(FIGS);
-        FIGS = temp.get(0);
-        for (String e : (List<String>)temp.get(2)) {
-            LOGGER.error(e);
-        }
+        Fig.Result r = FIGS.validate();
+
+        LOGGER.debug("Validation completed with "+ r.errorCount + " faults.");
+        r.errors.forEach(error -> LOGGER.error(error));
+
+        save(name);
         LOGGER.info("Initialized for "+projectName);
+
     }
     /**
      * Entrypoint for loading various expansion layers on top of the base Fig Manager.
@@ -206,27 +184,22 @@ public class FigManager {
      * @param instance {@code Figs} instance to be converted
      * @return String of converted JSON
      */
-    public static String toString(Object instance) {
-
-        Map<String, Object> data = new LinkedHashMap<>();
+    public static JsonObject toJson(Figs instance) {
+        JsonObject output = new JsonObject();
         for (Field field : instance.getClass().getDeclaredFields()) {
             try {
-                if (Modifier.isStatic(field.getModifiers())) continue;
-                if ( field.getType()!= FigGroup.class) {
-
-                    Object figObj = field.get(instance);
-
-                        if (figObj != null) {
-                            Field valueField = figObj.getClass().getField("value");
-                            data.put(field.getName(), valueField.get(figObj));
-                        }
-
-
+                Fig figObj = (Fig) field.get(instance);
+                if (figObj != null) {
+                    output.add(field.getName(), figObj.toJson());
+                    LOGGER.debug("Converted fig to JSON: " + field.getName());
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ex) {
+                LOGGER.error("Failed to access field: "+ field.getName());
+                LOGGER.error(ex.getMessage());
+                LOGGER.error(Arrays.toString(ex.getStackTrace()));
+            }
         }
-
-        return GSON.toJson(data);
+        return output;
     }
 
     /**
@@ -235,171 +208,45 @@ public class FigManager {
      * @param figClass Template Fig Class
      * @return <code>Figs</code> instance
      */
-
-    public static Object fromString(String figs, Class<?> figClass) {
-        Object output;
+    public static <T extends Figs> T fromJson(JsonObject figs, Class<T> figClass) {
+        T output;
         try {
             output = figClass.getDeclaredConstructor().newInstance();
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            LOGGER.error("Failed to access field: "+ figClass.getName());
+            LOGGER.error(ex.getMessage());
+            LOGGER.error(Arrays.toString(ex.getStackTrace()));
             return null;
         }
         if (figs == null || figs.isEmpty()) return output;
         try {
-
-            Map<String, Object> data = GSON.fromJson(figs, new TypeToken<Map<String, Object>>(){}.getType());
-            if (data == null) return output;
             for (Field field : output.getClass().getFields()) {
-                if (data.containsKey(field.getName())) {
-                    try {
-                        Object figObj = field.get(output);
-                        Field v = figObj.getClass().getField("value");
-                        Object vv = data.get(field.getName());
-                        if (vv instanceof Map<?, ?> m) {
-                            Map<String, String> coolStringMap = new HashMap<>();
-                            for (Map.Entry<?, ?> entry : m.entrySet()) {
-                                if (entry.getKey() != null && entry.getValue() != null) {
-                                    coolStringMap.put(entry.getKey().toString(), entry.getValue().toString());
-                                }
-                            }
-                            v.set(figObj, coolStringMap);
-                        } else if (vv instanceof List<?> l) {
-                            List<String> stringList = new ArrayList<>();
-                            for (Object item : l) {
-                                if (item != null) stringList.add(item.toString());
-                            }
-                            v.set(figObj, stringList);
-                        } else if (vv instanceof Number) {
-                            if (v.getType() == float.class) {
-                                v.set(figObj, ((Number) vv).floatValue());
-                            } else if (v.getType() == int.class) {
-                                v.set(figObj, ((Number) vv).intValue());
-                            }
+                if (figs.has(field.getName())) {
+                    LOGGER.debug("Converted fig from JSON: " + field.getName());
+                    if ( field.get(output) instanceof Fig f) {
+                        Result r = f.fromJson(figs.get(field.getName()));
+                        field.set(output, r.corrected);
+                        if (r.errorCount > 0) {
+                            LOGGER.warn("Validation issues loading field :" + field.getName());
                         }
-                        else {
-                            v.set(figObj, vv);
-                        }
+                    }
 
-                    } catch (Exception ignored) {}
                 }
             }
-        } catch (Exception ignored) {
+
+        } catch (Exception ex) {
+            LOGGER.error("Failed to load figs from JSON");
+            LOGGER.error(ex.getMessage());
+            LOGGER.error(Arrays.toString(ex.getStackTrace()));
         }
 
         return output;
     }
 
     public static void selfDestruct() {
-
+        LOGGER.info("You're gonna have to try a bit harder to stop me...");
     }
 
-    /**
-     * <p>Handles validating and looking for errors. Returns the corrected {@code Figs} class, number of format errors, and a list of errors.</p>
-     * @param figs the class instance to be modified
-     *
-     * @return {@code List <Object>} : <br>
-     * Index 0: {@code Object (Figs)} - corrected {@code Figs} instance<br>
-     * Index 1: {@code int} - number of corrected errors<br>
-     * Index 2: {@code List<String>} - list of error messages<br>
-     */
-    public static List<Object> validate(Object figs) {
 
-        Field[] fields = figs.getClass().getDeclaredFields();
-        List<String> errors = new ArrayList<String>();
-        List<Object> e = new ArrayList<Object>();
-        int invalid = 0;
-        for (Field field : fields) {
-            field.setAccessible(true);
-            if (Modifier.isStatic(field.getModifiers())) continue;
-            try {
-                Object value = field.get(figs);
-                if (value instanceof Fig.MapFig f) {
-                    int max = f.maxLength;
-                    Map<String, String> map = f.value;
-                    if (map.size() > max) {
-                        invalid++;
-                        errors.add("Value of "+field.getName()+" is longer than "+max+" items.");
-                        while (map.size() > max) {
-                            map.remove(map.keySet().iterator().next());
-                        }
-                    }
-                    Iterator<Map.Entry<String, String>> iterator = map.entrySet().iterator();
-                    while (iterator.hasNext()) {
-                        Map.Entry<String, String> entry = iterator.next();
-                        String v = entry.getValue();
-                        if (f.itemType.equals("int")) {
-                            try {
-                                Integer.parseInt(v);
-                            } catch (NumberFormatException x) {
-                                invalid++;
-                                errors.add("Value of " + field.getName() + " is not an integer");
-                                iterator.remove();
-                            }
-                        }
-                        if (f.itemType.equals("float")) {
-                            try {
-                                Float.parseFloat(v);
-                            } catch (NumberFormatException x) {
-                                invalid++;
-                                errors.add("Value of " + field.getName() + " is not a float");
-                                iterator.remove();
-                            }
-                        }
-                        if (f.itemType.equals("boolean")) {
-                            if (v.equalsIgnoreCase("true") || v.equalsIgnoreCase("false")) {
 
-                            } else {
-                                invalid++;
-                                errors.add("Value of " + field.getName() + " is not a boolean");
-                                iterator.remove();
-                            }
-                        }
-                    }
-                }
-                if (value instanceof Fig.IntFig f) {
-                    int max = f.max;
-                    int min = f.min;
-                    if (f.value > max || f.value < min) {
-                        invalid += 1;
-                        errors.add("Invalid value of "+f.value+" for "+field.getName()+". Must be within "+min+" and "+ max +".");
-                        int clamped = Math.clamp(f.value, min, max);
-                        field.set(figs,new Fig.IntFig(f.name,f.description,clamped,min,max));
-;
-                    };
-
-                }
-                if (value instanceof Fig.FloatFig f) {
-                    float min = f.min;
-                    float max = f.max;
-                    if (f.value > max || f.value < min) {
-                        invalid += 1;
-                        errors.add("Invalid value of "+f.value+" for "+field.getName()+". Must be within "+min+" and "+ max +".");
-                        float clamped = Math.clamp(f.value, min, max);
-                        field.set(figs,new  Fig.FloatFig(f.name,f.description,clamped,min,max));
-                    }
-
-                }
-
-                if (value instanceof Fig.StringFig f) {
-                    int max = f.max;
-                    if (f.value.length() > max) {
-                        field.set(figs,new Fig.StringFig(f.name,f.description,f.value.substring(max), f.max));
-                        invalid++;
-                        errors.add("Value of \""+f.value+"\" for " + field.getName() + " was above character limit of " + max);
-                    }
-
-                }
-            } catch (Exception f) {
-                FigManager.LOGGER.error("Error while trying to validate figs.");
-            }
-
-        }
-
-        e.add(figs);
-        e.add(invalid);
-        e.add(errors);
-        for (String err : errors) {
-            LOGGER.error(err);
-        }
-        return e;
-    }
 }
