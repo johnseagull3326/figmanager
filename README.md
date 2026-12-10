@@ -61,7 +61,7 @@ Now you have a `Figs` class. Here's how to start up a `FigManager` instance.
 
 ```java
 Figs figs = new Figs(); // the Figs file you just made
-figManager = new FigManager();
+FigManager figManager = new FigManager();
 figManager.setLogger(LOGGER); // the LogProvider you made
 figManager.setPath(configDir +"/"); // the path for config files
 figManager.init("project name","v3.14",figs);
