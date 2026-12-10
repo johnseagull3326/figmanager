@@ -46,6 +46,26 @@ Upon the first time a `FigManager` instance is initialized in a new directory, t
 
 # Setup
 
+Dependancies:
+- GSON 2.11
+- Java 21+
+
+### Setting up environment
+FigManager is not on a public Maven repository so you will need to add it to your MavenLocal repository.
+
+To add it to your machine, clone the repo and run the gradle task named `publicToMAvenLocal`. Once it builds, add it to your project along with GSON like so:
+```gradle
+repositories {
+    mavenLocal() //if not already there
+}
+dependencies {
+    implementation("johnseagull:figmanager:3.0")
+    implementation("com.google.code.gson:gson:2.11.0")
+}
+```
+> [!NOTE]
+> If you are distributing your project prebuilt, you should include FigManager by means of ShadowGradle, JPackage or your preferred tool.
+
 ### Creating a `Figs` class
 Before you initialize a `FigManager` instance you need a `Figs` file that holds all the options your program will need to access.
 
